@@ -134,12 +134,20 @@ Status check_capacity(EncodeInfo *encInfo)
 
     rewind(encInfo->fptr_secret);                       // Return to beginning
 
+    if(encInfo->size_secret_file < 0)
+    {
+        return e_failure;
+    }
+
     encInfo->image_capacity =
         get_image_size_for_bmp(encInfo->fptr_src_image); // Get image capacity
 
     printf("Enter the magic string: ");
 
-    scanf(" *%*[^\n]", encInfo->magic);                // Read magic string
+    if(scanf(" %19[^\n]", encInfo->magic) != 1)      // Read magic string
+    {
+        return e_failure;
+    }                
 
     size_info = sizeof(int) + strlen(encInfo->magic) +
                 sizeof(int) + strlen(encInfo->extn_secret_file) +
@@ -295,6 +303,11 @@ Status encode_secret_file_data(EncodeInfo *encInfo)
 {
     char *data;
 
+    if(encInfo->size_secret_file == 0)
+    {
+        return e_success;
+    }
+
     data = malloc(encInfo->size_secret_file);            // Allocate memory for secret data
 
     if(data == NULL)                                     // Check memory allocation
@@ -311,10 +324,8 @@ Status encode_secret_file_data(EncodeInfo *encInfo)
         return e_failure;
     }
 
-    if(encode_data_to_image(data,
-                            encInfo->size_secret_file,
-                            encInfo->fptr_src_image,
-                            encInfo->fptr_stego_image) == e_failure) // Encode secret data
+    if(encode_data_to_image(data, encInfo->size_secret_file, 
+                            encInfo->fptr_src_image, encInfo->fptr_stego_image) == e_failure) // Encode secret data
     {
         free(data);
         return e_failure;

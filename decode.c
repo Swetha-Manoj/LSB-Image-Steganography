@@ -168,34 +168,49 @@ Status decode_secret_file_size(DecodeInfo *decInfo)
 {
     int size;
 
-    if(decode_int_from_image(decInfo->fptr_stego_image, &size) == e_failure) // Decode file size
+    if(decode_int_from_image(decInfo->fptr_stego_image,
+                             &size) == e_failure)
     {
         return e_failure;
     }
 
-    decInfo->size_secret_file = size;                   // Store secret file size
+    if(size < 0)
+    {
+        return e_failure;
+    }
+
+    decInfo->size_secret_file = size;
 
     return e_success;
 }
+
+
 
 Status decode_secret_file_data(DecodeInfo *decInfo)
 {
     char data;
     char image_buffer[8];
 
-    for(long i = 0; i < decInfo->size_secret_file; i++) // Decode each byte of secret file
+    if(decInfo->size_secret_file < 0)
     {
-        if(fread(image_buffer, 8, 1, decInfo->fptr_stego_image) != 1) // Read 8 image bytes
+        return e_failure;
+    }
+
+    for(int i = 0; i < decInfo->size_secret_file; i++)
+    {
+        if(fread(image_buffer, 8, 1,
+                 decInfo->fptr_stego_image) != 1)
         {
             return e_failure;
         }
 
-        if(decode_byte_from_lsb(image_buffer, &data) == e_failure) // Decode one byte
+        if(decode_byte_from_lsb(image_buffer, &data) == e_failure)
         {
             return e_failure;
         }
 
-        if(fwrite(&data, 1, 1, decInfo->fptr_secret) != 1) // Write decoded byte to output file
+        if(fwrite(&data, 1, 1,
+                  decInfo->fptr_secret) != 1)
         {
             return e_failure;
         }
@@ -208,7 +223,8 @@ Status do_decoding(DecodeInfo *decInfo)
 {
     char user_magic[20];
 
-    if(open_file(decInfo) == e_failure)                  // Open stego image
+    // Open stego image
+    if(open_file(decInfo) == e_failure)
     {
         printf("ERROR: Unable to open stego image\n");
         return e_failure;
@@ -216,22 +232,31 @@ Status do_decoding(DecodeInfo *decInfo)
 
     printf("Stego image opened successfully\n");
 
-    if(skip_bmp_header(decInfo->fptr_stego_image) == e_failure) // Skip BMP header
+    // Skip BMP header
+    if(skip_bmp_header(decInfo->fptr_stego_image) == e_failure)
     {
         printf("ERROR: Unable to skip BMP header\n");
         return e_failure;
     }
 
-    if(decode_magic_string(decInfo) == e_failure)       // Decode magic string
+    // Decode magic string
+    if(decode_magic_string(decInfo) == e_failure)
     {
         printf("ERROR: Unable to decode magic string\n");
         return e_failure;
     }
 
+    // Read magic string from user
     printf("Enter the magic string: ");
-    scanf(" %19[^\n]", user_magic);                     // Read magic string from user
 
-    if(strcmp(user_magic, decInfo->magic) != 0)         // Compare magic strings
+    if(scanf(" %19[^\n]", user_magic) != 1)
+    {
+        printf("ERROR: Invalid magic string input\n");
+        return e_failure;
+    }
+
+    // Compare magic strings
+    if(strcmp(user_magic, decInfo->magic) != 0)
     {
         printf("ERROR: Magic string mismatch\n");
         return e_failure;
@@ -239,13 +264,15 @@ Status do_decoding(DecodeInfo *decInfo)
 
     printf("Magic string matched successfully\n");
 
-    if(decode_secret_file_extn_size(decInfo) == e_failure) // Decode extension size
+    // Decode extension size
+    if(decode_secret_file_extn_size(decInfo) == e_failure)
     {
         printf("ERROR: Unable to decode extension size\n");
         return e_failure;
     }
 
-    if(decode_secret_file_extn(decInfo) == e_failure)   // Decode file extension
+    // Decode secret file extension
+    if(decode_secret_file_extn(decInfo) == e_failure)
     {
         printf("ERROR: Unable to decode extension\n");
         return e_failure;
@@ -254,37 +281,43 @@ Status do_decoding(DecodeInfo *decInfo)
     printf("Secret file extension: %s\n",
            decInfo->extn_secret_file);
 
-    strcat(decInfo->secret_fname,
-           decInfo->extn_secret_file);                  // Add extension to output filename
-
-    decInfo->fptr_secret =
-        fopen(decInfo->secret_fname, "wb");             // Create output file in binary mode
-
-    if(decInfo->fptr_secret == NULL)                    // Check output file opening
-    {
-        perror("");
-        return e_failure;
-    }
-
-    if(decode_secret_file_size(decInfo) == e_failure)   // Decode secret file size
+    // Decode secret file size
+    if(decode_secret_file_size(decInfo) == e_failure)
     {
         printf("ERROR: Unable to decode secret file size\n");
         return e_failure;
     }
 
-    printf("Secret file size: %ld bytes\n",
+    printf("Secret file size: %d bytes\n",
            decInfo->size_secret_file);
 
-    if(decode_secret_file_data(decInfo) == e_failure)   // Decode secret file data
+    // Append extension to output filename
+    strcat(decInfo->secret_fname,
+           decInfo->extn_secret_file);
+
+    // Create output file
+    decInfo->fptr_secret =
+        fopen(decInfo->secret_fname, "wb");
+
+    if(decInfo->fptr_secret == NULL)
+    {
+        perror("fopen");
+        return e_failure;
+    }
+
+    // Decode secret file data
+    if(decode_secret_file_data(decInfo) == e_failure)
     {
         printf("ERROR: Unable to decode secret file data\n");
+        fclose(decInfo->fptr_secret);
         return e_failure;
     }
 
     printf("Secret file decoded successfully\n");
 
-    fclose(decInfo->fptr_stego_image);                  // Close BMP file
-    fclose(decInfo->fptr_secret);                       // Close output file
+    // Close all files
+    fclose(decInfo->fptr_stego_image);
+    fclose(decInfo->fptr_secret);
 
     return e_success;
 }
